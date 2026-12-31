@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "timestamp": "timestamp_ns",
+  "group": [
+    "robot",
+    "topic"
+  ],
+  "frame": "frame_id",
+  "pairs": [
+    {
+      "reference": [
+        "R1",
+        "camera"
+      ],
+      "target": [
+        "R1",
+        "imu"
+      ],
+      "max_abs_skew": "5000000",
+      "min_matches": 3
+    },
+    {
+      "reference": [
+        "R1",
+        "camera"
+      ],
+      "target": [
+        "R1",
+        "encoder"
+      ],
+      "max_abs_skew": "5000000",
+      "min_matches": 5
+    }
+  ]
+}

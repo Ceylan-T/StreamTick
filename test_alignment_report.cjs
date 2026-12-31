@@ -1,0 +1,21 @@
+// Run with Node + jsdom 26 on trusted generated HTML from synthetic inputs.
+const fs=require('node:fs'),assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+const html=fs.readFileSync(process.argv[2],'utf8'),d=new JSDOM(html,{runScripts:'dangerously'});
+const w=d.window,doc=w.document,$=id=>doc.getElementById(id);
+assert.match($('pairSummary').textContent,/Matched/);
+assert.ok($('findings').children.length);
+const p=JSON.parse($('data').textContent).pairs[0];
+const text=$('findings').textContent;
+const first=p.findings[0];
+assert.ok(text.includes(String(first.frame)));
+for(const v of [first.reference_tick,first.target_tick])if(v!=null)assert.ok(text.includes(v));
+if(first.skew!=null)assert.ok(text.includes(first.skew==='0'||first.skew.startsWith('-')?first.skew:'+'+first.skew));
+$('findings').querySelector('button').click();
+assert.ok($('detail').textContent.includes('"reference_record"'));
+$('kind').value=first.kind;$('kind').onchange();
+assert.equal($('findings').children.length,Math.min(35,p.findings.filter(f=>f.kind===first.kind).length));
+$('search').value='no matching fixture';$('search').oninput();
+assert.equal($('findings').children.length,0);
+assert.equal($('empty').hidden,false);
+assert.equal(doc.querySelectorAll('img').length,0);
+d.window.close();console.log('Alignment report UI OK');

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "streamtick"
-version = "0.3.0"
+version = "0.4.0"
 description = "Offline per-stream timing profiles and CSV telemetry comparison."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -14,6 +14,7 @@ dependencies = []
 
 [project.scripts]
 streamtick = "streamtick:main"
+streamtick-align = "streamtick_align_cli:main"
 
 [tool.setuptools]
-py-modules = ["streamtick", "streamtick_report", "streamtick_policy"]
+py-modules = ["streamtick", "streamtick_report", "streamtick_policy", "streamtick_align_cli", "streamtick_align", "streamtick_alignment_config", "streamtick_alignment_report"]

@@ -83,6 +83,57 @@ means either raw findings or policy violations, while opting into `--gate-only`
 makes exit 1 mean policy violations only. Invalid policy or input exits 2.
 Gate success does not certify clock synchronization, safety, or live ROS QoS.
 
+## Cross-stream frame alignment
+
+```sh
+python -m pip install .
+streamtick-align alignment.csv --config alignment.json --format html > frames.html
+```
+
+Open `frames.html` offline. This synthetic capture intentionally exits **1**.
+The configuration names two independent reference-to-target pairs. It is useful
+for synchronized acquisitions or instrumented robot runs that already attach the
+same correlation ID to a camera observation, sensor response or encoder sample.
+The input's `frame_id` means a shared acquisition/correlation ID here, **not**
+necessarily a ROS `Header.frame_id`, which often names a coordinate frame. Export
+a truly shared observation ID; do not use coincidentally equal local counters.
+
+| Synthetic pair | Observations |
+| --- | --- |
+| R1 camera → IMU | Three unambiguous matches (+1 ns, −3 ms, +6 ms); 004 ambiguous (two IMU records), 005 reference-only, 006 target-only; the +6 ms exceeds 5 ms. |
+| R1 camera → encoder | Five unambiguous matches (0 or +1 ms), none missing, none over 5 ms. |
+
+[alignment.json](alignment.json) selects `timestamp` (integer tick column),
+`group` (stream-key columns), `frame` (correlation-ID column), and a list of
+`pairs`. Each pair gives exact `reference` and `target` stream-key arrays,
+optional nonnegative `max_abs_skew` (decimal string in input ticks), and optional
+`min_matches` (minimum unambiguous pairs, default 1). Matching is by literal
+correlation ID only: `001` ≠ `1`. A repeated ID on either side is ambiguous;
+the tool never picks an arbitrary duplicate. The reported signed skew is
+target timestamp minus reference timestamp, not absolute end-to-end latency.
+These diagnostics describe the supplied recordings, not synchronized clocks or
+calibrated timing; no nearest-neighbor matching, interpolation, hardware calls,
+or frame transforms. Distinct clock domains, resets and buffering can affect
+the numbers.
+
+Coverage is the number of unambiguous matches divided by the union of distinct
+IDs (including ambiguous IDs). Empty unions have no coverage value. A duplicate
+takes precedence over a missing counterpart. The skew-change indicator compares
+the first and last matched frames in reference arrival order: change in signed
+skew divided by the reference time span. It is an exact fraction, unavailable
+when either selected lane is nonmonotonic, fewer than two matches exist, or the
+reference span is nonpositive. It is not a measured clock drift. Counts consider
+all selected records; findings retain a limited sample per pair and show omitted
+counts. Alignment stores up to 100,000 distinct selected (stream, ID) keys.
+
+The pair gate fails on insufficient matches, ambiguity, unmatched IDs or any
+absolute skew strictly greater than the configured threshold. Exit **0** means
+the configured gates pass for this input, not certification of a healthy robot;
+**1** indicates pair findings or failed gates; **2** indicates invalid input or
+configuration. The source remains unchanged; shell redirection replaces an
+existing destination, so choose a new HTML path. Review stream IDs before sharing
+a report. Data are synthetic; no real equipment has been tested.
+
 ## Use your own data
 
 - UTF-8 CSV, unique nonblank headers, at least one data row. Default columns: `topic,timestamp_ns`. Choose a time column with `--timestamp tick`. Use signed decimal integers (1–39 digits), not floats or dates.
