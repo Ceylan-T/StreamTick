@@ -47,7 +47,7 @@ table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}td,th{p
 <div id="streams"></div>
 </aside>
 <section class="panel">
-<nav><button id="overview" aria-pressed="true">Profile</button><button id="findings" aria-pressed="false">Retained findings</button><button id="compare" aria-pressed="false">Baseline</button></nav>
+<nav><button id="overview" aria-pressed="true">Profile</button><button id="findings" aria-pressed="false">Retained findings</button><button id="compare" aria-pressed="false">Baseline</button><button id="policy" aria-pressed="false">Quality gate</button></nav>
 <div id="detail"></div></section></div>
 <p class="sub">Positive interval statistics use adjacent records in each stream and include large intervals. Reverse and zero deltas are excluded. Detected gaps are not proof of packet loss; no synchronization or clock normalization is performed. Stream identifiers may be sensitive.</p>
 </main>
@@ -102,6 +102,7 @@ function overview(p){
     return;
   }
   distribution(p,selection.counts,'Stream anomaly counts');
+  if(data.policy)add(p,'p','Contract: max gap '+(selection.max_gap??'not checked')+' ticks · expected period '+(selection.expected_period??'not set')+' ticks.','sub');
   const c=add(p,'div','','cols');
   card(c,'Records',String(selection.records));
   card(c,'Positive intervals',String(selection.positive_intervals));
@@ -136,22 +137,33 @@ function compare(p){
     label(c.stream),c.status,c.baseline_records,c.current_records,c.baseline_counts?kinds.map(k=>c.baseline_counts[k]).join(' / '):'—',c.current_counts?kinds.map(k=>c.current_counts[k]).join(' / '):'—',rational(c.baseline_finding_rate),rational(c.current_finding_rate),rational(c.finding_rate_delta)]));
   add(p,'p','B = Backward · D = Duplicate · G = Gap. Rates divide findings by adjacent intervals. Exact fractions.','sub');
 }
+function quality(p){
+  if(!data.policy){add(p,'p','No policy supplied.');return;}
+  const policy=data.policy;
+  add(p,'p',policy.passed?'Policy gates passed.':policy.violations+' policy violations (including not evaluable).');
+  if(baseline?.policy)add(p,'p','Baseline policy violations: '+baseline.policy.violations,'sub');
+  add(p,'p','Checks use full counts; raw timestamp anomalies remain visible. Missing and unexpected streams are included.','sub');
+  const rows=policy.checks.filter(c=>(!selection||key(c.stream)===key(selection.stream))&&key(c.stream).toLowerCase().includes($('search').value.toLowerCase()));
+  table(p,['Stream','Check','Status','Observed','Limit'],rows.map(c=>[
+    label(c.stream),c.check,c.status,c.observed===null?'—':typeof c.observed==='object'?rational(c.observed):c.observed,c.limit]));
+}
 function render(){
   const p=$('detail');p.replaceChildren();
-  for(const id of ['overview','findings','compare'])$(id).setAttribute('aria-pressed',String(id===mode));
+  for(const id of ['overview','findings','compare','policy'])$(id).setAttribute('aria-pressed',String(id===mode));
   add(p,'h2',selection?label(selection.stream):'All streams');
   if(mode==='overview')overview(p);
   else if(mode==='findings')findings(p);
-  else compare(p);
+  else if(mode==='compare')compare(p);
+  else quality(p);
 }
-$('settings').textContent='Timestamp: '+data.timestamp+' · Group: '+label(data.group)+' · Max gap: '+(data.max_gap??'not checked')+' · Expected period: '+(data.expected_period??'not set')+' · ticks as supplied';
+$('settings').textContent='Timestamp: '+data.timestamp+' · Group: '+label(data.group)+' · '+(data.policy?'Per-stream policy':'Max gap: '+(data.max_gap??'not checked')+' · Expected period: '+(data.expected_period??'not set'))+' · ticks as supplied';
 for(const [title,val] of [['Records',data.records],['Streams',data.streams],['Backward',data.counts.backward],['Duplicates',data.counts.duplicate],['Gaps',data.counts.gap]]){
  const c=add($('metrics'),'div','','panel metric');add(c,'span',title,'eyebrow');add(c,'b',String(val));}
 $('notice').textContent='Evidence sample: '+data.findings.length+' retained · '+data.omitted+' omitted. All anomaly counts include omitted findings.';
 $('notice').classList.toggle('warning',data.omitted>0);
-$('search').oninput=()=>{list();if(mode==='compare')render()};$('flagged').onchange=list;
-for(const id of ['overview','findings','compare'])$(id).onclick=()=>{mode=id;page=0;render()};
-$('compare').disabled=!baseline;list();render();
+$('search').oninput=()=>{list();if(mode==='compare'||mode==='policy')render()};$('flagged').onchange=list;
+for(const id of ['overview','findings','compare','policy'])$(id).onclick=()=>{mode=id;page=0;render()};
+$('compare').disabled=!baseline;$('policy').disabled=!data.policy;list();render();
 </script></html>'''
 
 MAX_REPORT_BYTES = 32 * 1024 * 1024

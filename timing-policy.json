@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "timestamp": "timestamp_ns",
+  "group": ["robot", "topic"],
+  "unexpected": "report",
+  "streams": [
+    {
+      "stream": ["R1", "imu"],
+      "required": true,
+      "max_gap": "10000000",
+      "expected_period": "5000000",
+      "min_records": 4,
+      "max_backward": 0,
+      "max_duplicate": 0,
+      "max_gap_count": 0,
+      "max_mean_absolute_deviation": "500000"
+    },
+    {
+      "stream": ["R1", "camera"],
+      "required": true,
+      "max_gap": "20000000",
+      "expected_period": "5000000",
+      "min_records": 2,
+      "max_duplicate": 0,
+      "max_mean_absolute_deviation": "500000"
+    }
+  ]
+}

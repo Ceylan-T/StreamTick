@@ -45,6 +45,32 @@ python3 streamtick.py example.csv --baseline baseline.csv --max-gap 10000000 --r
 异常比率的分母为所有相邻记录对数（记录数减一），不足两条记录时为 null。
 比率变化为当前减去基线。进程退出码取决于当前日志是否存在异常，不取决于基线变化。
 
+
+## 逐流时序契约与质量门禁
+
+```sh
+python3 streamtick.py example.csv --policy timing-policy.json --baseline baseline.csv --report quality.html
+```
+
+合成故障日志不通过门禁，基线通过。本地打开生成的 HTML 并选择 **Quality gate**，
+即可按流检查时序契约，不再把 IMU 的间隔要求应用到相机上。
+
+[示例策略](timing-policy.json)为严格的 v1 JSON 对象：`timestamp` 和 `group`
+选择列，`unexpected` 为 `report`（意外出现的流不通过）或 `allow`（仍列出但跳过），
+`streams` 列出精确流键数组及 required 布尔值。每条流可配置：
+
+- `max_gap`、`expected_period`：正整数的十进制字符串（1–39 位）。
+- `min_records`、`max_backward`、`max_duplicate`、`max_gap_count`：非负 JSON 整数；断档数上限需指定断档阈值。
+- `max_mean_absolute_deviation`：非负十进制字符串，需指定名义周期。
+
+缺失必需流不通过，可选流缺失跳过；已配置周期偏差门禁但无正向间隔时，结果为不可评估，
+视为不通过。统计使用完整记录，即使采用 `--limit 0` 也不漏计。未配置的门禁项不加限制。
+策略模式接受只有表头的捕获，以在报告中显示缺失流。策略统一指定列和阈值，不可同时指定
+全局时间列、分组、断档阈值或周期。v2 JSON 保留完整门禁结果（包括通过和跳过项）与原始异常计数，
+基线使用同样的策略。默认只要存在原始异常或门禁违反，退出码为 1；
+显式选择 `--gate-only` 则仅在门禁不通过时返回 1。错误策略或输入返回 2。
+通过门禁不代表时钟同步、设备安全或实时 ROS QoS 验证成功。
+
 ## 使用自己的数据
 
 - UTF-8 CSV，表头非空且唯一，至少一条数据。默认列为 `topic,timestamp_ns`，用 `--timestamp tick` 指定时间列。输入 1 至 39 位十进制整数，可带正负号，不接受浮点数和日期。

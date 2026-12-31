@@ -6,6 +6,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from fractions import Fraction
+from streamtick_policy import gate, load_policy, validate
 
 
 def integer(value):
@@ -65,13 +66,20 @@ def rational(num, den):
 
 
 def audit(source, *, timestamp="timestamp_ns", group=("topic",),
-          max_gap=None, limit=50, profile=False, expected_period=None):
+          max_gap=None, limit=50, profile=False, expected_period=None, policy=None):
     """Return a JSON-ready report. Record 1 is the CSV header."""
     if limit < 0 or (max_gap is not None and max_gap <= 0):
         raise ValueError("limit must be nonnegative and max-gap positive")
     if expected_period is not None:
         if type(expected_period) is not int or expected_period <= 0:
             raise ValueError("expected-period must be a positive integer")
+        profile = True
+    rules = {}
+    if policy is not None:
+        rules = validate(policy)
+        if max_gap is not None or expected_period is not None:
+            raise ValueError("policy cannot be combined with global gap or period")
+        timestamp, group = policy["timestamp"], policy["group"]
         profile = True
     reader = csv.reader(source, strict=True)
     header = next(reader, [])
@@ -101,16 +109,19 @@ def audit(source, *, timestamp="timestamp_ns", group=("topic",),
             if profile:
                 profiles[key] = Profile()
             continue
+        rule = rules.get(key, {})
+        gap = int(rule["max_gap"]) if "max_gap" in rule else max_gap
+        expected = int(rule["expected_period"]) if "expected_period" in rule else expected_period
         delta = now - last.tick
         kind = None
         if delta < 0:
             kind = "backward"
         elif delta == 0:
             kind = "duplicate"
-        elif max_gap is not None and delta > max_gap:
+        elif gap is not None and delta > gap:
             kind = "gap"
         if profile:
-            profiles[key].observe(delta, kind, expected_period)
+            profiles[key].observe(delta, kind, expected)
         if kind:
             counts[kind] += 1
             if len(findings) < limit:
@@ -120,7 +131,7 @@ def audit(source, *, timestamp="timestamp_ns", group=("topic",),
                                      delta=str(delta)))
         last.record, last.tick = record, now
         last.count += 1
-    if not streams:
+    if not streams and policy is None:
         raise ValueError("no data records")
     report = dict(version=1, timestamp=timestamp, group=list(group),
                 max_gap=None if max_gap is None else str(max_gap),
@@ -130,8 +141,16 @@ def audit(source, *, timestamp="timestamp_ns", group=("topic",),
     if profile:
         report["version"] = 2
         report["expected_period"] = None if expected_period is None else str(expected_period)
-        report["profiles"] = [profiles[key].report(key, stream.count, expected_period)
-                              for key, stream in streams.items()]
+        report["profiles"] = []
+        for key, stream in streams.items():
+            rule = rules.get(key, {})
+            expected = int(rule["expected_period"]) if "expected_period" in rule else expected_period
+            item = profiles[key].report(key, stream.count, expected)
+            if policy is not None:
+                item.update(max_gap=rule.get("max_gap"), expected_period=rule.get("expected_period"))
+            report["profiles"].append(item)
+        if policy is not None:
+            report["policy"] = gate(policy, rules, report["profiles"])
     return report
 
 
@@ -139,7 +158,8 @@ def compare(report, baseline):
     """Join profiles by exact stream keys; rates use adjacent interval count."""
     fields = ("timestamp", "group", "max_gap", "expected_period")
     if (report["version"] != 2 or baseline["version"] != 2 or
-            any(report[x] != baseline[x] for x in fields)):
+            any(report[x] != baseline[x] for x in fields) or
+            report.get("policy", {}).get("settings") != baseline.get("policy", {}).get("settings")):
         raise ValueError("comparison needs v2 reports with matching settings")
     current = {tuple(p["stream"]): p for p in report["profiles"]}
     other = {tuple(p["stream"]): p for p in baseline["profiles"]}
@@ -163,7 +183,7 @@ def compare(report, baseline):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_file")
-    parser.add_argument("--timestamp", default="timestamp_ns")
+    parser.add_argument("--timestamp")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--by", action="append", help="repeat for composite keys")
     selection.add_argument("--single", action="store_true", help="one stream for all rows")
@@ -173,16 +193,25 @@ def main(argv=None):
     parser.add_argument("--expected-period", type=integer, help="nominal positive sampling interval")
     parser.add_argument("--baseline", help="compare another CSV using the same settings")
     parser.add_argument("--report", help="write a standalone HTML report to a new file")
+    parser.add_argument("--policy", help="strict per-stream JSON timing contract")
+    parser.add_argument("--gate-only", action="store_true",
+                        help="with --policy, exit 1 only for policy violations")
     args = parser.parse_args(argv)
+    if args.policy and (args.timestamp is not None or args.single or args.by or
+                        args.max_gap is not None or args.expected_period is not None):
+        parser.error("--policy supplies timestamp, grouping, gap and period settings")
+    if args.gate_only and not args.policy:
+        parser.error("--gate-only requires --policy")
     group = [] if args.single else args.by or ["topic"]
     def load(path):
         with open(path, encoding="utf-8-sig", newline="") as source:
-            return audit(source, timestamp=args.timestamp, group=group,
+            return audit(source, timestamp=args.timestamp or "timestamp_ns", group=group,
                          max_gap=args.max_gap, limit=args.limit,
                          profile=args.profile or bool(args.baseline or args.report),
-                         expected_period=args.expected_period)
+                         expected_period=args.expected_period, policy=policy)
 
     try:
+        policy = load_policy(args.policy) if args.policy else None
         report = load(args.csv_file)
         if args.baseline is not None:
             report = compare(report, load(args.baseline))
@@ -192,7 +221,8 @@ def main(argv=None):
     except (OSError, ValueError, csv.Error) as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))
-    return int(any(report["counts"].values()))
+    return int(bool(report.get("policy", {}).get("violations")) or
+               (not args.gate_only and any(report["counts"].values())))
 
 
 if __name__ == "__main__":

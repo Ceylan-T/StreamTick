@@ -52,6 +52,37 @@ all adjacent pairs (record count minus one); fewer than two records means null.
 Rate differences are current minus baseline. The process exit code reflects
 findings in the current log, not baseline changes.
 
+
+## Per-stream timing contracts and quality gates
+
+```sh
+python3 streamtick.py example.csv --policy timing-policy.json --baseline baseline.csv --report quality.html
+```
+
+The synthetic current log fails this contract; the baseline passes. Open the
+generated HTML and select **Quality gate**. This compares independent per-stream
+expectations rather than imposing an IMU's interval limits on a camera.
+
+The [example policy](timing-policy.json) is a strict version-1 JSON object:
+`timestamp` and `group` select columns, `unexpected` is `report` (unexpected
+streams fail) or `allow` (reported but skipped), and `streams` lists exact
+stream-key arrays and required booleans. Every stream entry can specify any of:
+
+- `max_gap`, `expected_period`: positive decimal strings (1–39 digits).
+- `min_records`, `max_backward`, `max_duplicate`, `max_gap_count`: nonnegative JSON integers; gap count needs a max-gap threshold.
+- `max_mean_absolute_deviation`: nonnegative decimal string, requires expected period.
+
+Missing required streams fail, optional absent streams are skipped, and an expected
+deviation gate without positive intervals fails as not evaluable. Counts are based
+on all observations, even with `--limit 0`. Unspecified gates impose no constraint.
+Policy mode also supports header-only captures, so missing streams remain visible.
+The policy is authoritative: omit global timestamp, grouping, gap and period flags.
+V2 JSON includes the complete policy checks (including passed/skipped checks) and
+raw anomaly counts; comparisons use the same policy on both logs. Default exit 1
+means either raw findings or policy violations, while opting into `--gate-only`
+makes exit 1 mean policy violations only. Invalid policy or input exits 2.
+Gate success does not certify clock synchronization, safety, or live ROS QoS.
+
 ## Use your own data
 
 - UTF-8 CSV, unique nonblank headers, at least one data row. Default columns: `topic,timestamp_ns`. Choose a time column with `--timestamp tick`. Use signed decimal integers (1–39 digits), not floats or dates.
