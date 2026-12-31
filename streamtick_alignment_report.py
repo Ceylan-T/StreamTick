@@ -50,6 +50,10 @@ const names={matched:'Matched',reference_only:'Reference only',target_only:'Targ
 let selected=null,page=0;
 add($('settings'),'div',r.records+' input records · '+r.pairs.length+' configured pairs');
 const config=r.settings||{};
+if(r.gate){
+  add($('settings'),'span',r.gate.passed?'Alignment gate passed':'Alignment gate failed','tag '+(r.gate.passed?'':'warn'));
+  add($('settings'),'p','Gate uses full pair counts, not just retained finding examples.','muted');
+}
 add($('settings'),'p','Timestamp column: '+exact(config.timestamp)+' · Frame column: '+exact(config.frame)+' · Groups: '+JSON.stringify(config.group||[]),'muted');
 for(const p of r.pairs){
  const b=add($('pairs'),'button',JSON.stringify(p.reference)+' → '+JSON.stringify(p.target));
@@ -69,6 +73,15 @@ function choose(p,b){
  card(counts,'Matched',p.matched);
  for(const kind of ['reference_only','target_only','ambiguous','over_skew'])card(counts,names[kind],p[kind],kind);
  card(counts,'Coverage (exact fraction)',frac(p.coverage));
+ const checks=r.gate?.checks?.filter(c=>JSON.stringify(c.reference)===JSON.stringify(p.reference)&&JSON.stringify(c.target)===JSON.stringify(p.target))||[];
+ if(checks.length){
+   const block=box(view,'card');add(block,'h2','Pair gate checks');
+   for(const c of checks){
+     const line=box(block,'row');
+     add(line,'span',c.passed?'Passed':'Failed','tag '+(c.passed?'':'warn'));
+     add(line,'span',pretty(c.code)+' · observed '+c.observed+' / limit '+c.limit);
+   }
+ }
  const stats=box(view,'cards');
  card(stats,'Minimum signed skew',signed(p.min_skew));card(stats,'Maximum signed skew',signed(p.max_skew));
  card(stats,'Mean signed skew (fraction)',frac(p.mean_skew));
