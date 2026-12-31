@@ -6,7 +6,7 @@ English · [简体中文](README.zh-CN.md)
 
 ## Try it
 
-Python 3.10+, standard library only. Run from the repository root. Both example audits intentionally return **1**.
+Python 3.10+, standard library only. Optionally install with `python -m pip install .` to use the `streamtick` command directly. Run the examples from the repository root. Both example audits intentionally return **1**.
 
 ```sh
 python3 streamtick.py example.csv --max-gap 10000000
@@ -21,6 +21,36 @@ python3 -m unittest -v
 | camera | 3 → 5 | 0 | Adjacent repeat |
 | imu | 4 → 6 | −1 ns | Backward step |
 | imu | 6 → 7 | +40 ms | Gap above 10 ms |
+
+
+## Timing profiles and regression comparison
+
+```sh
+python3 streamtick.py example.csv --profile --expected-period 5000000 --max-gap 10000000
+python3 streamtick.py example.csv --baseline baseline.csv --max-gap 10000000 --report timing.html
+```
+
+Open the new `timing.html` locally for interactive inspection and comparison.
+These synthetic examples intentionally exit 1. The options `--profile`,
+`--expected-period`, `--baseline` and `--report` select JSON format v2.
+The default invocation retains v1 unchanged. Never overwrite an existing HTML report.
+Profiles track each stream's record and defect counts, minimum/maximum positive
+adjacent interval, mean interval and population variance. Statistics use positive
+intervals only, including gaps; repeats and backward jumps still count as findings,
+but are excluded from the statistics. No positive intervals gives null metrics.
+Variance is in ticks squared. Rational results use exact decimal numerator and
+denominator strings, not binary floating-point approximations. The optional
+positive nominal period adds mean absolute deviation from that supplied period
+(in ticks); it is not inferred synchronization, jitter at the receiver, or a
+guaranteed sampling-rate diagnostic. Apply it only to streams with a shared nominal
+period. All statistics retain only constant state per stream; findings retain
+the configured limit.
+
+Baseline comparison uses exactly the same settings and exact stream key tuples,
+not a wall-clock alignment. Added/removed streams are labeled. Finding rates use
+all adjacent pairs (record count minus one); fewer than two records means null.
+Rate differences are current minus baseline. The process exit code reflects
+findings in the current log, not baseline changes.
 
 ## Use your own data
 

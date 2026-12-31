@@ -1,0 +1,7 @@
+robot,topic,timestamp_ns
+R1,camera,1000000000
+R1,imu,1000000000
+R1,imu,1005000000
+R1,camera,1005000000
+R1,imu,1010000000
+R1,imu,1015000000
